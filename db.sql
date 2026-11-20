@@ -952,6 +952,20 @@ CREATE TABLE IF NOT EXISTS attendance_flags (
 );
 
 -- ----------
+-- Constancias AFC: un folio por alumno (va en el QR); se reutiliza en cada nueva solicitud.
+-- ----------
+CREATE TABLE IF NOT EXISTS afc_constancias (
+  id                    BIGSERIAL PRIMARY KEY,
+  user_id               BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  student_id            TEXT NOT NULL,
+  code                  TEXT NOT NULL UNIQUE,
+  issued_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_requested_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_afc_constancias_student ON afc_constancias (student_id);
+
+-- ----------
 -- Multi-day / multi-occurrence events (ADD-ON / optional)
 -- ----------
 -- Use this if:

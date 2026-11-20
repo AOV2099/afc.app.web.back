@@ -8,6 +8,7 @@ import {
   isGlobalCareerAdmin,
   normalizeCareerId,
   requireCareerAdmin,
+  requireGlobalAdmin,
 } from "../src/middleware/auth.js";
 import {
   AdminUserCareerScopeError,
@@ -270,9 +271,13 @@ test("every admin-user route uses career-aware admin middleware", () => {
       "POST /api/admin/users",
       "PUT /api/admin/users/:userId",
       "PATCH /api/admin/users/:userId/password",
+      "GET /api/admin/users/:userId/constancia",
+      "GET /api/admin/constancias/:code",
     ],
   );
   assert.ok(protectedRoutes.every(({ handlers }) => handlers.includes(requireCareerAdmin)));
+  const constanciaRoute = protectedRoutes.find(({ path }) => path.endsWith("/constancia"));
+  assert.ok(constanciaRoute.handlers.includes(requireGlobalAdmin));
 });
 
 test("admin user list route wires career filtering and career-name search into both queries", async () => {

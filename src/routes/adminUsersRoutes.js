@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import crypto from "node:crypto";
 
 import { query, withTransaction } from "../postgresClient.js";
-import { requireAuth, requireCareerAdmin } from "../middleware/auth.js";
+import { requireAuth, requireCareerAdmin, requireGlobalAdmin } from "../middleware/auth.js";
 import { createOAuthRateLimit } from "../middleware/oauthRateLimit.js";
 import { MAX_PAGE, escapeLikePattern, parsePositiveIntParam } from "../utils/requestParams.js";
 import {
@@ -27,10 +27,25 @@ import {
   ManualHoursAdjustmentError,
 } from "../services/manualHoursAdjustmentService.js";
 import {
+  CONSTANCIA_CATEGORIES,
+  constanciaBlockReason,
+  constanciaFilename,
+  generarConstanciaPDF,
+  loadConstanciaData,
+} from "../services/constanciaAfcPdf.js";
+import {
+  findConstanciaByCode,
+  normalizeConstanciaCode,
+  registerConstancia,
+} from "../services/constanciaRegistry.js";
+import { DEFAULT_AFC_HOURS_GOAL } from "../services/afcHoursGoal.js";
+import QRCode from "qrcode";
+import {
   assertAdminRoleAssignmentAccess,
   assertPasswordChangeAllowed,
   assertRequestedCareerAccess,
   assertStudentImportAccess,
+  assertTargetCareerAccess,
   assertUserRoleAssignmentAccess,
   buildAdminCareerFilter,
   getScopedAdminCareerId,
@@ -454,6 +469,7 @@ router.get("/api/admin/users", requireAuth, requireCareerAdmin, async (req, res)
          u.status,
          u.created_at,
          COALESCE(hb.hours_total, 0)::numeric(10,2) AS hours_total,
+         COALESCE(c.afc_hours, ${DEFAULT_AFC_HOURS_GOAL})::numeric(10,2) AS hours_goal,
          c.name AS career_name,
          c.faculty AS career_faculty,
          m.role::text AS role
@@ -975,5 +991,102 @@ router.patch(
     }
   },
 );
+
+router.get(
+  "/api/admin/users/:userId/constancia",
+  requireAuth,
+  requireCareerAdmin,
+  requireGlobalAdmin,
+  async (req, res) => {
+    const userId = Number(req.params.userId);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ ok: false, message: "userId inválido." });
+    }
+
+    let data;
+    try {
+      data = await loadConstanciaData({ query }, userId);
+    } catch (err) {
+      console.error("Error en GET /api/admin/users/:userId/constancia:", err.message);
+      return res.status(500).json({ ok: false, message: "No se pudo generar la constancia." });
+    }
+
+    if (!data) {
+      return res.status(404).json({ ok: false, message: "Usuario no encontrado." });
+    }
+    const blockReason = constanciaBlockReason(data);
+    if (blockReason) {
+      return res.status(422).json({ ok: false, message: blockReason });
+    }
+
+    try {
+      const constancia = await registerConstancia({ query }, userId, data.student_id);
+      data.code = constancia.code;
+      data.fecha = new Date(constancia.issued_at);
+      data.qrBuffer = await QRCode.toBuffer(constancia.code, {
+        type: "png",
+        errorCorrectionLevel: "M",
+        margin: 0,
+        width: 600,
+      });
+    } catch (err) {
+      console.error("Error en GET /api/admin/users/:userId/constancia:", err.message);
+      return res.status(500).json({ ok: false, message: "No se pudo generar la constancia." });
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${constanciaFilename(data.student_id)}"`);
+    res.setHeader("Cache-Control", "no-store");
+    generarConstanciaPDF(data, res);
+  },
+);
+
+router.get("/api/admin/constancias/:code", requireAuth, requireCareerAdmin, async (req, res) => {
+  const code = normalizeConstanciaCode(req.params.code);
+  if (!code) {
+    return res.status(400).json({
+      ok: false,
+      code: "invalid_constancia_code",
+      message: "El código no corresponde a una constancia AFC.",
+    });
+  }
+
+  try {
+    const constancia = await findConstanciaByCode({ query }, code);
+    if (!constancia) {
+      return res.status(404).json({
+        ok: false,
+        code: "constancia_not_found",
+        message: "No existe una constancia con este folio.",
+      });
+    }
+    assertTargetCareerAccess(req.auth, constancia.career_id);
+
+    const data = await loadConstanciaData({ query }, constancia.user_id);
+    return res.status(200).json({
+      ok: true,
+      constancia: {
+        code: constancia.code,
+        issued_at: constancia.issued_at,
+        last_requested_at: constancia.last_requested_at,
+      },
+      student: {
+        student_id: data.student_id,
+        full_name: data.full_name,
+        career: data.career,
+      },
+      hours: {
+        goal: data.hours_goal,
+        total: data.total_horas,
+        completed: data.hours_goal > 0 && data.total_horas >= data.hours_goal,
+        categories: CONSTANCIA_CATEGORIES.map(({ key, label }) => ({ key, label, hours: data.horas[key] })),
+      },
+    });
+  } catch (err) {
+    if (err?.statusCode === 403) return sendScopeError(res, err);
+    console.error("Error en GET /api/admin/constancias/:code:", err.message);
+    return res.status(500).json({ ok: false, message: "No se pudo consultar la constancia." });
+  }
+});
 
 export default router;

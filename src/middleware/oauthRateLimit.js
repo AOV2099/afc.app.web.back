@@ -1,17 +1,23 @@
 const MAX_TRACKED_CLIENTS = 10_000;
 
+function requestIp(req) {
+  return req.ip || req.socket?.remoteAddress || "unknown";
+}
+
 export function createOAuthRateLimit({
   limit,
   windowMs,
   scope,
   code = "oauth_rate_limited",
   message = "Demasiados intentos de acceso. Espera un minuto e intenta nuevamente.",
+  // Por defecto se cuenta por IP; `key` permite contar por cuenta (si devuelve vacío se usa la IP).
+  key = null,
 }) {
   const clients = new Map();
 
   return function oauthRateLimit(req, res, next) {
     const now = Date.now();
-    const clientId = `${scope}:${req.ip || req.socket?.remoteAddress || "unknown"}`;
+    const clientId = `${scope}:${(key && key(req)) || requestIp(req)}`;
     let record = clients.get(clientId);
 
     if (!record || record.resetAt <= now) {

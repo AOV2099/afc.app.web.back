@@ -50,25 +50,37 @@ import {
 } from "../services/publicUrl.js";
 
 const router = Router();
+// En la FES muchos alumnos salen a internet con la misma IP: los límites por IP son amplios
+// y la protección contra adivinar contraseñas se hace por cuenta.
 const limitDirectGoogleLogin = createOAuthRateLimit({
-  limit: 20,
+  limit: 300,
   windowMs: 60_000,
   scope: "google-direct",
 });
 const limitGoogleStart = createOAuthRateLimit({
-  limit: 20,
+  limit: 300,
   windowMs: 60_000,
   scope: "google-start",
 });
-const limitPasswordLogin = createOAuthRateLimit({
+const LOGIN_RATE_LIMIT_MESSAGE =
+  "Demasiados intentos de inicio de sesión. Espera un minuto e intenta nuevamente.";
+const limitPasswordLoginPerIp = createOAuthRateLimit({
+  limit: 300,
+  windowMs: 60_000,
+  scope: "password-login-ip",
+  code: "login_rate_limited",
+  message: LOGIN_RATE_LIMIT_MESSAGE,
+});
+const limitPasswordLoginPerAccount = createOAuthRateLimit({
   limit: 10,
   windowMs: 60_000,
-  scope: "password-login",
+  scope: "password-login-account",
   code: "login_rate_limited",
-  message: "Demasiados intentos de inicio de sesión. Espera un minuto e intenta nuevamente.",
+  message: LOGIN_RATE_LIMIT_MESSAGE,
+  key: (req) => requestString(req.body?.email ?? req.body?.correo).trim().toLowerCase().slice(0, 254),
 });
 const limitRegister = createOAuthRateLimit({
-  limit: 5,
+  limit: 30,
   windowMs: 60_000,
   scope: "register",
   code: "register_rate_limited",
@@ -169,7 +181,7 @@ export function safeOAuthErrorCode(error) {
   return "google_error";
 }
 
-router.post("/api/login", limitPasswordLogin, async (req, res) => {
+router.post("/api/login", limitPasswordLoginPerIp, limitPasswordLoginPerAccount, async (req, res) => {
   const emailRaw = req.body?.email ?? req.body?.correo;
   const passwordRaw =
     req.body?.password ?? req.body?.contrasena ?? req.body?.contraseña;
@@ -591,6 +603,13 @@ router.patch("/api/me/profile", requireAuth, async (req, res) => {
     const userRow = userResult.rows?.[0];
     if (!userRow) {
       return res.status(404).json({ ok: false, message: "Usuario no encontrado." });
+    }
+    if (userRow.role === ROLES.STUDENT) {
+      return res.status(403).json({
+        ok: false,
+        code: "student_profile_read_only",
+        message: "Los datos de los alumnos no se pueden editar. Si algo es incorrecto, acude a tu jefatura de carrera.",
+      });
     }
 
     const fields = [];

@@ -59,3 +59,38 @@ test("supports a custom 429 code and message without changing limit behavior", (
     message: "Demasiadas validaciones de archivos CSV.",
   });
 });
+
+test("a custom key limits per account, so many students behind one IP are not blocked", () => {
+  const middleware = createOAuthRateLimit({
+    limit: 2,
+    windowMs: 60_000,
+    scope: "login-account-test",
+    key: (req) => String(req.body?.email || "").toLowerCase(),
+  });
+  let nextCalls = 0;
+  const sameCampusIp = "198.51.100.20";
+
+  for (let i = 0; i < 50; i += 1) {
+    middleware({ ip: sameCampusIp, body: { email: `alumno${i}@aragon.unam.mx` } }, response(), () => nextCalls++);
+  }
+  assert.equal(nextCalls, 50);
+
+  const target = { ip: sameCampusIp, body: { email: "Objetivo@aragon.unam.mx" } };
+  middleware(target, response(), () => nextCalls++);
+  middleware({ ip: "203.0.113.99", body: { email: "objetivo@aragon.unam.mx" } }, response(), () => nextCalls++);
+  const blocked = response();
+  middleware(target, blocked, () => nextCalls++);
+  assert.equal(blocked.statusCode, 429);
+  assert.equal(nextCalls, 52);
+});
+
+test("a custom key falls back to the IP when the request has no account", () => {
+  const middleware = createOAuthRateLimit({ limit: 1, windowMs: 60_000, scope: "fallback-test", key: () => "" });
+  const req = { ip: "203.0.113.50", body: {} };
+  let nextCalls = 0;
+  middleware(req, response(), () => nextCalls++);
+  const blocked = response();
+  middleware(req, blocked, () => nextCalls++);
+  assert.equal(nextCalls, 1);
+  assert.equal(blocked.statusCode, 429);
+});

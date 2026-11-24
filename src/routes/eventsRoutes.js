@@ -1820,6 +1820,19 @@ router.get("/api/me/hours/history", requireAuth, async (req, res) => {
     const totalHours = Number(totalHoursResult.rows?.[0]?.total_hours ?? 0);
     const { goal: hoursGoal } = await loadUserHoursProgress({ query }, userId);
 
+    const categoryTotalsResult = await query(
+      `SELECT COALESCE(hl.category, e.category, 'general') AS category,
+              SUM(hl.hours_delta)::numeric(10,2) AS hours
+       FROM hours_ledger hl
+       LEFT JOIN events e ON e.id = hl.event_id
+       ${whereSql}
+       GROUP BY 1`,
+      [userId, DEFAULT_ORG_ID],
+    );
+    const categoryTotals = Object.fromEntries(
+      categoryTotalsResult.rows.map((row) => [row.category, Number(row.hours)]),
+    );
+
     const historyResult = await query(
       `SELECT
          hl.id,
@@ -1877,6 +1890,7 @@ router.get("/api/me/hours/history", requireAuth, async (req, res) => {
       ok: true,
       total_hours: totalHours,
       hours_goal: hoursGoal,
+      category_totals: categoryTotals,
       history,
       pagination: {
         page,

@@ -277,7 +277,8 @@ test("every admin-user route uses career-aware admin middleware", () => {
   );
   assert.ok(protectedRoutes.every(({ handlers }) => handlers.includes(requireCareerAdmin)));
   const constanciaRoute = protectedRoutes.find(({ path }) => path.endsWith("/constancia"));
-  assert.ok(constanciaRoute.handlers.includes(requireGlobalAdmin));
+  assert.ok(constanciaRoute.handlers.includes(requireCareerAdmin));
+  assert.ok(!constanciaRoute.handlers.includes(requireGlobalAdmin));
 });
 
 test("admin user list route wires career filtering and career-name search into both queries", async () => {

@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import crypto from "node:crypto";
 
 import { query, withTransaction } from "../postgresClient.js";
-import { requireAuth, requireCareerAdmin, requireGlobalAdmin } from "../middleware/auth.js";
+import { requireAuth, requireCareerAdmin } from "../middleware/auth.js";
 import { createOAuthRateLimit } from "../middleware/oauthRateLimit.js";
 import { MAX_PAGE, escapeLikePattern, parsePositiveIntParam } from "../utils/requestParams.js";
 import {
@@ -996,7 +996,6 @@ router.get(
   "/api/admin/users/:userId/constancia",
   requireAuth,
   requireCareerAdmin,
-  requireGlobalAdmin,
   async (req, res) => {
     const userId = Number(req.params.userId);
     if (!Number.isInteger(userId) || userId <= 0) {
@@ -1004,9 +1003,19 @@ router.get(
     }
 
     let data;
+    let constancia;
     try {
-      data = await loadConstanciaData({ query }, userId);
+      await withTransaction(async (tx) => {
+        await lockAdminUserTarget(tx, req.auth, userId);
+        data = await loadConstanciaData(tx, userId);
+        if (!data || constanciaBlockReason(data)) return;
+        constancia = await registerConstancia(tx, userId, data.student_id);
+      });
     } catch (err) {
+      if (err?.statusCode === 403) return sendScopeError(res, err);
+      if (err?.statusCode === 404) {
+        return res.status(404).json({ ok: false, message: err.message });
+      }
       console.error("Error en GET /api/admin/users/:userId/constancia:", err.message);
       return res.status(500).json({ ok: false, message: "No se pudo generar la constancia." });
     }
@@ -1020,7 +1029,6 @@ router.get(
     }
 
     try {
-      const constancia = await registerConstancia({ query }, userId, data.student_id);
       data.code = constancia.code;
       data.fecha = new Date(constancia.issued_at);
       data.qrBuffer = await QRCode.toBuffer(constancia.code, {

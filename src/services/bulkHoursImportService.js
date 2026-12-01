@@ -187,18 +187,19 @@ export function parseAndValidateHoursCsv(
       );
     }
 
-    if (accountNumber) {
-      if (seen.has(accountNumber)) {
+    if (accountNumber && hours !== null && motive) {
+      const adjustmentKey = JSON.stringify([accountNumber, hours, motive]);
+      if (seen.has(adjustmentKey)) {
         errors.push(
           csvError(
             rowNumber,
             "numero_cuenta",
             "duplicate_adjustment",
-            "numero_cuenta está duplicado dentro del CSV.",
+            "La misma cuenta, cantidad de horas y motivo están duplicados dentro del CSV.",
           ),
         );
       }
-      seen.add(accountNumber);
+      seen.add(adjustmentKey);
     }
 
     rows.push({ row: rowNumber, accountNumber, hours, motive });

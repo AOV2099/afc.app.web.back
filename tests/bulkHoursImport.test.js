@@ -35,7 +35,7 @@ test("parses exact hours headers and normalized rows", () => {
   });
 });
 
-test("rejects invalid headers, unsafe values, hours, and duplicate accounts", () => {
+test("rejects invalid headers and unsafe values but permits distinct adjustments per account", () => {
   assert.equal(
     parseAndValidateHoursCsv("cuenta,horas,motivo\n123456789,1,Motivo válido").errors[0].code,
     "invalid_headers",
@@ -51,7 +51,21 @@ test("rejects invalid headers, unsafe values, hours, and duplicate accounts", ()
   assert.equal(codes.has("invalid_account_number"), true);
   assert.equal(codes.has("invalid_hours"), true);
   assert.equal(codes.has("invalid_motive"), true);
-  assert.equal(codes.has("duplicate_adjustment"), true);
+  assert.equal(codes.has("duplicate_adjustment"), false);
+});
+
+test("rejects only rows with the same account, hours, and motive", () => {
+  const result = parseAndValidateHoursCsv([
+    "numero_cuenta,horas,motivo",
+    "123456789,2,Participación cultural",
+    "123456789,3,Participación cultural",
+    "123456789,2,Apoyo deportivo",
+    "123456789,2.00, Participación cultural ",
+  ].join("\n"));
+
+  assert.deepEqual(result.errors.map(({ row, code }) => ({ row, code })), [
+    { row: 5, code: "duplicate_adjustment" },
+  ]);
 });
 
 test("applies the per-upload hours limit to each CSV row", () => {

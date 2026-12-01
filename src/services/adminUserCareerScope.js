@@ -83,7 +83,8 @@ export function getAssignableUserRoles(auth, adminCareerName) {
 
 export function canImportStudents(auth, adminCareerName) {
   if (auth?.role !== ROLES.ADMIN) return false;
-  return isGlobalCareerAdmin(auth) || isUserProvisioningCareer(adminCareerName);
+  const careerId = normalizeCareerId(auth?.careerId);
+  return careerId !== null && careerId >= 1;
 }
 
 export function assertUserRoleAssignmentAccess(auth, roleValue, adminCareerName) {
@@ -105,7 +106,7 @@ export function assertStudentImportAccess(auth, adminCareerName) {
   throw new AdminUserCareerScopeError(
     403,
     "student_import_forbidden",
-    "Solo el administrador global, Deportivas y Culturales pueden importar estudiantes.",
+    "Solo los administradores con una carrera válida pueden importar estudiantes.",
   );
 }
 

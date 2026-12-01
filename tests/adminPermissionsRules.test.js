@@ -65,11 +65,14 @@ test("solo el superadmin crea cualquier rol; Deportivas/Culturales alumnos, visi
   assert.doesNotThrow(() => assertUserRoleAssignmentAccess(superAdmin, "admin", "Carrera Admin"));
 });
 
-test("importar estudiantes: superadmin, Deportivas y Culturales", () => {
+test("importar estudiantes: administradores con carrera válida; el destino se limita a su carrera", () => {
   assert.equal(canImportStudents(superAdmin, "Carrera Admin"), true);
   assert.equal(canImportStudents({ role: "admin", careerId: 5 }, "Culturales"), true);
-  assert.equal(canImportStudents(careerAdmin, "Sociolog\u00eda"), false);
-  assert.throws(() => assertStudentImportAccess(careerAdmin, "Sociolog\u00eda"), forbidden);
+  assert.equal(canImportStudents(careerAdmin, "Sociolog\u00eda"), true);
+  assert.doesNotThrow(() => assertStudentImportAccess(careerAdmin, "Sociolog\u00eda"));
+  assert.equal(canImportStudents({ role: "admin", careerId: null }, "Deportivas"), false);
+  assert.equal(canImportStudents({ role: "staff", careerId: 14 }, "Deportivas"), false);
+  assert.throws(() => assertStudentImportAccess({ role: "admin", careerId: null }, "Deportivas"), forbidden);
 });
 
 test("solo se cambian contrase\u00f1as de visitantes y staff", () => {

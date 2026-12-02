@@ -22,6 +22,7 @@ import {
   commitBulkHoursImport,
   previewBulkHoursImport,
 } from "../services/bulkHoursImportService.js";
+import { buildAdminUserHoursReportQuery } from "../services/adminUserHoursReport.js";
 import {
   addManualAccountHours,
   ManualHoursAdjustmentError,
@@ -502,6 +503,25 @@ router.get("/api/admin/users", requireAuth, requireCareerAdmin, async (req, res)
       ok: false,
       message: "No se pudo consultar usuarios.",
     });
+  }
+});
+
+router.get("/api/admin/users/hours/report", requireAuth, requireCareerAdmin, async (req, res) => {
+  let reportQuery;
+  try {
+    reportQuery = buildAdminUserHoursReportQuery(req.auth, req.query);
+  } catch (error) {
+    if (error?.statusCode) return sendScopeError(res, error);
+    console.error("Error preparando GET /api/admin/users/hours/report:", error?.message);
+    return res.status(500).json({ ok: false, message: "No se pudo preparar el reporte de horas." });
+  }
+
+  try {
+    const result = await query(reportQuery.sql, reportQuery.params);
+    return res.status(200).json({ ok: true, rows: result.rows || [] });
+  } catch (error) {
+    console.error("Error en GET /api/admin/users/hours/report:", error?.message);
+    return res.status(500).json({ ok: false, message: "No se pudo generar el reporte de horas." });
   }
 });
 

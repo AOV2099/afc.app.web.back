@@ -267,6 +267,7 @@ test("every admin-user route uses career-aware admin middleware", () => {
       "POST /api/admin/users/hours/import/preview",
       "POST /api/admin/users/hours/import/:importId/commit",
       "GET /api/admin/users",
+      "GET /api/admin/users/hours/report",
       "GET /api/admin/staff-users",
       "POST /api/admin/users",
       "PUT /api/admin/users/:userId",

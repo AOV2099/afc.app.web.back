@@ -147,14 +147,15 @@ export function parseAndValidateHoursCsv(
     const rowNumber = index + 2;
     const values = record.map((value) => String(value ?? "").trim());
     const [rawAccount, rawHours, rawMotive] = values;
+    const normalizedRawMotive = rawMotive.replace(/\r\n?|\n/gu, " ").replace(/ {2,}/gu, " ");
 
     validateSafeValue(rawAccount, rowNumber, "numero_cuenta", errors);
     validateSafeValue(rawHours, rowNumber, "horas", errors);
-    validateSafeValue(rawMotive, rowNumber, "motivo", errors);
+    validateSafeValue(normalizedRawMotive, rowNumber, "motivo", errors);
 
     const accountNumber = normalizeAccountNumber(rawAccount);
     const hours = normalizeManualHours(rawHours, maxHours);
-    const motive = normalizeAdjustmentMotive(rawMotive);
+    const motive = normalizeAdjustmentMotive(normalizedRawMotive);
 
     if (!accountNumber) {
       errors.push(

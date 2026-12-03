@@ -34,6 +34,27 @@ test("parses exact hours headers and normalized rows", () => {
     motive: "Participación cultural validada",
   });
 });
+test("normalizes quoted line breaks in motives before validation and duplicate detection", () => {
+  const result = parseAndValidateHoursCsv([
+    "numero_cuenta,horas,motivo",
+    '123456789,2,"Interdependencias cruzadas: ¿Quién',
+    '  es quién en las Relaciones Internacionales?"',
+    "123456789,2,Interdependencias cruzadas: ¿Quién es quién en las Relaciones Internacionales?",
+  ].join("\r\n"));
+
+  assert.deepEqual(result.rows[0], {
+    row: 2,
+    accountNumber: "123456789",
+    hours: 2,
+    motive: "Interdependencias cruzadas: ¿Quién es quién en las Relaciones Internacionales?",
+  });
+  assert.deepEqual(result.errors, [{
+    row: 3,
+    field: "numero_cuenta",
+    code: "duplicate_adjustment",
+    message: "La misma cuenta, cantidad de horas y motivo están duplicados dentro del CSV.",
+  }]);
+});
 
 test("rejects invalid headers and unsafe values but permits distinct adjustments per account", () => {
   assert.equal(
